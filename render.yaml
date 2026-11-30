@@ -1,0 +1,14 @@
+# Naftalan Kuryer — Render Blueprint for the existing static site.
+# This declarative file keeps the service's current build and publication paths.
+services:
+  - name: naftalan-kuryer
+    type: web
+    runtime: static
+    repo: https://github.com/Elvinzde/naftalan-kuryer
+    branch: main
+    buildCommand: echo 'Naftalan Kuryer static deployment'
+    staticPublishPath: ./site
+    autoDeployTrigger: commit
+    renderSubdomainPolicy: enabled
+    domains:
+      - kuriyer.elvdes.az
