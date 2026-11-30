@@ -7,7 +7,7 @@ services:
     repo: https://github.com/Elvinzde/naftalan-kuryer
     branch: main
     buildCommand: echo 'Naftalan Kuryer static deployment'
-    staticPublishPath: ./site
+    staticPublishPath: site
     autoDeployTrigger: commit
     renderSubdomainPolicy: enabled
     domains:
