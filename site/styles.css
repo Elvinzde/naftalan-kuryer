@@ -93,3 +93,13 @@ body[data-panel=courier] .bottom-nav button{flex:1}
 .manual-order-sub{color:#6c7e9b;font-size:12px;margin:4px 0 0;font-weight:600;line-height:1.4}
 .venue-chooser{padding:16px;background:#fff;border:1px solid #dfebf9;border-radius:20px;box-shadow:0 6px 18px rgba(14,63,126,.075);display:flex;flex-direction:column;gap:9px}
 .venue-chooser-top{display:flex;align-items:center;gap:12px;margin-bottom:4px}.venue-chooser-icon{background:#e6f3ff;width:42px;height:42px;display:grid;place-items:center;border-radius:14px;color:#0068d8;flex-shrink:0}.venue-chooser-top h3{font-size:15px;margin:0 0 3px;color:#12376c}.venue-chooser-top p{font-size:11px;color:#627895;margin:0;line-height:1.4}.venue-chooser input,.venue-chooser select{background:#f7fbff;padding:12px 13px;border:1px solid #dae7f7;border-radius:12px;font-size:13px}.venue-chooser .mini-label{margin:2px 0 0}.venue-hint{display:flex;align-items:flex-start;gap:6px;font-size:11px;color:#7a8da8;line-height:1.5;margin:0}.venue-hint svg{flex-shrink:0;margin-top:1px}.manual-order-detail{background:#f1f7ff;border-radius:10px;padding:9px;color:#123b76;white-space:pre-wrap}.manual-order-detail strong{flex:none}.customer-name-line{font-weight:750;color:#144d8b!important}.medicine-note{font-size:11px}.legacy-products{background:#f7f9fe;border-radius:10px;padding:8px;font-size:11px}.legacy-products p{margin:4px 0}.field:has(textarea) textarea{min-height:68px}.field-control textarea{white-space:pre-wrap}.order-form .summary{margin-top:5px}.order-form .submit-order{margin-bottom:3px}.section-header h1{margin-bottom:3px}.details-list{white-space:pre-wrap}
+
+/* Map address entry, mobile-friendly and accessible */
+.map-address-entry{padding:12px 16px 7px;background:#fff;border-top:1px solid #edf3fb}
+.map-address-entry label{display:block;font-weight:800;font-size:13px;color:#173c65;margin:0 0 7px}
+.map-address-entry input{display:block;width:100%;box-sizing:border-box;border:1px solid #ccdef3;background:#f7faff;color:#12345a;border-radius:12px;padding:12px 13px;font-size:14px;outline:none;min-height:45px}
+.map-address-entry input:focus{border-color:#0c7af4;box-shadow:0 0 0 3px rgba(12,122,244,.12)}
+.map-address-entry p{margin:7px 0 0;font-size:11px;line-height:1.5;color:#627d97}
+.map-dialog{overflow-y:auto}
+.map-dialog .picker-map{flex-shrink:0;touch-action:pan-x pan-y}
+@media(max-height:650px){.map-dialog .picker-map{height:34dvh;min-height:195px}.map-dialog-foot{padding-bottom:12px}}
