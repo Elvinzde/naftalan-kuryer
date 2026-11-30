@@ -32,7 +32,8 @@
     draft:{customerName:state.name||'',venueId:'manual',venueName:'',pickup:'',dropoff:'',pickupCoords:null,dropoffCoords:null,phone:state.phone||'',details:'',notes:''},
     modal:null,
     locationPicker:null,
-    chosenMapCoords:null
+    chosenMapCoords:null,
+    chosenMapAddress:''
   };
   const CUSTOMER_PAGES = new Set(['home','new','orders','track','profile']);
   const COURIER_PAGES = new Set(['courier','history','settings']);
@@ -143,14 +144,15 @@
 
   function locationAssist(field,label){
     const added=ui.draft[field+'Coords'];
-    return `<div class="field-tools">${button(icon('pin','sm')+' '+label,`geo-${field}`,'pill-link')}${button(icon('map','sm')+' Xəritədən seç',`map-select-${field}`,'pill-link')}${added?`<span class="demo-pill">${icon('check','sm')} Konum əlavə edildi</span>`:''}</div>`;
+    return `<div class="field-tools">${button(icon('pin','sm')+' '+label,`geo-${field}`,'pill-link')}${button(icon('map','sm')+' Xəritədən ünvan seç',`map-select-${field}`,'pill-link')}${added?`<span class="demo-pill">${icon('check','sm')} Konum əlavə edildi</span>`:''}</div>`;
   }
   const courierBadge=()=>`<span class="avatar avatar-empty">${icon('user')}</span>`;
   let pickerMap=null;
+  let pickerSelectPoint=null;
   function pickerMarkup(){
     const field=ui.locationPicker;
     const label=field==='pickup'?'Götürülmə yerini seç':'Çatdırılma yerini seç';
-    return `<div class="map-dialog-backdrop" role="presentation"><section class="map-dialog" role="dialog" aria-modal="true" aria-labelledby="map-picker-title"><div class="map-dialog-head"><div><h2 id="map-picker-title">${label}</h2><p>Xəritəyə toxunaraq konum seçin.</p></div><button type="button" data-action="map-pick-close" aria-label="Bağla" class="map-dialog-close">${icon('close')}</button></div><div id="picker-map" class="picker-map" role="application" aria-label="Naftalan xəritəsi"></div><div class="map-dialog-foot"><div id="chosen-location" class="chosen-location">${ui.chosenMapCoords?`Seçildi: ${ui.chosenMapCoords.lat}, ${ui.chosenMapCoords.lng}`:'Xəritədə bir nöqtə seçin'}</div><div class="map-dialog-actions">${button(icon('pin','sm')+' Cari konumum','map-my-location','pill-link')}${button(icon('check','sm')+' Təsdiqlə','map-pick-save','primary-btn')}</div></div></section></div>`;
+    return `<div class="map-dialog-backdrop" role="presentation"><section class="map-dialog" role="dialog" aria-modal="true" aria-labelledby="map-picker-title"><div class="map-dialog-head"><div><h2 id="map-picker-title">${label}</h2><p>Nöqtəni seçin və lazım olsa markeri sürüşdürün.</p></div><button type="button" data-action="map-pick-close" aria-label="Bağla" class="map-dialog-close">${icon('close')}</button></div><div id="picker-map" class="picker-map" role="application" aria-label="Naftalan xəritəsi"></div><div class="map-address-entry"><label for="picker-address">Küçə, bina və ya orientir (istəyə bağlı)</label><input id="picker-address" type="text" maxlength="200" autocomplete="street-address" placeholder="Məsələn: küçə, bina 12, blok 2" value="${escapeHtml(ui.chosenMapAddress)}"/><p>Xəritədə seçilmiş nöqtə dəqiq konum kimi göndəriləcək.</p></div><div class="map-dialog-foot"><div id="chosen-location" class="chosen-location">${ui.chosenMapCoords?`Seçildi: ${ui.chosenMapCoords.lat}, ${ui.chosenMapCoords.lng}`:'Xəritədə bir nöqtə seçin'}</div><div class="map-dialog-actions">${button(icon('pin','sm')+' Cari konumum','map-my-location','pill-link')}${button(icon('check','sm')+' Ünvanı əlavə et','map-pick-save','primary-btn')}</div></div></section></div>`;
   }
   function initPickerMap(){
     const el=document.getElementById('picker-map');
@@ -164,9 +166,10 @@
       const coords={lat:Number(lat.toFixed(6)),lng:Number(lng.toFixed(6))};
       ui.chosenMapCoords=coords;
       if(marker)marker.setLatLng([coords.lat,coords.lng]);
-      else marker=window.L.marker([coords.lat,coords.lng]).addTo(pickerMap);
+      else {marker=window.L.marker([coords.lat,coords.lng],{draggable:true}).addTo(pickerMap);marker.on('dragend',()=>{const p=marker.getLatLng();select(p.lat,p.lng);});}
       const hint=document.getElementById('chosen-location');if(hint)hint.textContent=`Seçildi: ${coords.lat}, ${coords.lng}`;
     }
+    pickerSelectPoint=select;
     if(ui.chosenMapCoords)select(initial.lat,initial.lng);
     pickerMap.on('click',evt=>select(evt.latlng.lat,evt.latlng.lng));
     setTimeout(()=>{if(pickerMap)pickerMap.invalidateSize();},80);
@@ -174,17 +177,21 @@
   function openPicker(field){
     ui.locationPicker=field;
     ui.chosenMapCoords=ui.draft[field+'Coords']||null;
+    const existing=String(ui.draft[field]||'');
+    ui.chosenMapAddress=/^(Konum əlavə edildi|Xəritədən seçilmiş konum|Xəritədə seçilmiş nöqtə)/.test(existing)?'':existing;
     render();
   }
-  function closePicker(){if(pickerMap){pickerMap.remove();pickerMap=null;}ui.locationPicker=null;ui.chosenMapCoords=null;render();}
+  function closePicker(){if(pickerMap){pickerMap.remove();pickerMap=null;}pickerSelectPoint=null;ui.locationPicker=null;ui.chosenMapCoords=null;ui.chosenMapAddress='';render();}
   function applyPickedLocation(){
     if(!ui.chosenMapCoords){toast('Əvvəlcə xəritədə nöqtə seçin.');return;}
     const field=ui.locationPicker;
     const coords=ui.chosenMapCoords;
+    const addressInput=document.getElementById('picker-address');
+    const typed=String(addressInput?addressInput.value:ui.chosenMapAddress).trim().slice(0,200);
     ui.draft[field+'Coords']=coords;
-    ui.draft[field]=`Xəritədən seçilmiş konum (${coords.lat}, ${coords.lng})`;
+    ui.draft[field]=typed||`Xəritədə seçilmiş nöqtə (${coords.lat}, ${coords.lng})`;
     closePicker();
-    toast('Xəritədə seçilmiş konum əlavə edildi.');
+    toast('Ünvan və xəritə konumu sifarişə əlavə edildi.');
   }
   function newOrderPage(){
     const examples={
@@ -389,9 +396,9 @@ Zəng etmək istəyirsiniz?`);
       if(!navigator.geolocation){toast('Konum xidməti mövcud deyil.');return;}
       navigator.geolocation.getCurrentPosition(pos=>{
         const coords={lat:Number(pos.coords.latitude.toFixed(6)),lng:Number(pos.coords.longitude.toFixed(6))};
-        ui.chosenMapCoords=coords;
-        if(pickerMap){pickerMap.setView([coords.lat,coords.lng],17);pickerMap.eachLayer(layer=>{if(layer instanceof window.L.Marker)pickerMap.removeLayer(layer);});window.L.marker([coords.lat,coords.lng]).addTo(pickerMap);}
-        const hint=document.getElementById('chosen-location');if(hint)hint.textContent=`Seçildi: ${coords.lat}, ${coords.lng}`;
+        if(pickerSelectPoint)pickerSelectPoint(coords.lat,coords.lng);
+        else ui.chosenMapCoords=coords;
+        if(pickerMap)pickerMap.setView([coords.lat,coords.lng],17);
       },()=>toast('Konum icazəsi verilmədi.'),{enableHighAccuracy:true,timeout:10000});return;
     }
     if(action==='maps'){const o=findOrder(id);if(o) window.open(buildMapsUrl(o),'_blank','noopener,noreferrer');return;}
@@ -417,6 +424,7 @@ Zəng etmək istəyirsiniz?`);
     }
   });
   document.addEventListener('input',e=>{
+    if(e.target.id==='picker-address'){ui.chosenMapAddress=e.target.value;return;}
     if(e.target.id==='service-search'){
       ui.search=e.target.value;
       const cards=CATEGORIES.filter(c=>`${c.name} ${c.desc}`.toLocaleLowerCase('az').includes(ui.search.toLocaleLowerCase('az')));
