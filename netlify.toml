@@ -1,0 +1,22 @@
+[build]
+  publish = "site"
+
+[[redirects]]
+  from = "/kuryer"
+  to = "/kuryer/"
+  status = 301
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/*.js"
+  [headers.values]
+    Cache-Control = "no-cache, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/*.css"
+  [headers.values]
+    Cache-Control = "no-cache, max-age=0, must-revalidate"
