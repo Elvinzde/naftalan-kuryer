@@ -12,7 +12,6 @@
   const STATUS = {new:'Yeni sifariş',accepted:'Qəbul edildi',preparing:'Hazırlanır',onroad:'Yoldadır',delivered:'Çatdırıldı',cancelled:'Ləğv edildi'};
   const VALID_STATES = new Set(Object.keys(STATUS));
   const DEFAULT_COURIER = {name:'İlkin', phone:'+994 50 990 40 37'};
-  const money = amount => `${Number(amount||0).toLocaleString('az-AZ',{minimumFractionDigits:2,maximumFractionDigits:2})} ₼`;
   const escapeHtml = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   // Venue list will be populated when the business list is supplied. No invented establishments.
   const VENUES = window.NK_VENUES && typeof window.NK_VENUES==='object' ? window.NK_VENUES : {};
@@ -23,7 +22,7 @@
   let state = readState();
   const ui = {
     page: (location.hash.replace('#','') || 'home').split('/')[0],
-    service: 'restaurant',
+    service: 'parcel',
 
     selectedOrder: location.hash.startsWith('#track/') ? decodeURIComponent(location.hash.slice(7)) : null,
     courierSegment:'new',
@@ -49,14 +48,13 @@
       return {
         orders:Array.isArray(raw.orders)?raw.orders.filter(o=>o&&typeof o.id==='string'&&VALID_STATES.has(o.status)).slice(-200):[],
         online:raw.online!==false,
-        fee:Number.isFinite(Number(raw.fee))?Number(raw.fee):2.5,
         phone:typeof raw.phone==='string'?raw.phone:'',
         name:typeof raw.name==='string'?raw.name:'',
         alerts:raw.alerts!==false,
         courierName:typeof raw.courierName==='string'&&raw.courierName.trim()?raw.courierName:DEFAULT_COURIER.name,
         courierPhone:DEFAULT_COURIER.phone
       };
-    } catch { return {orders:[],online:true,fee:2.5,phone:'',name:'',alerts:true,courierName:DEFAULT_COURIER.name,courierPhone:DEFAULT_COURIER.phone}; }
+    } catch { return {orders:[],online:true,phone:'',name:'',alerts:true,courierName:DEFAULT_COURIER.name,courierPhone:DEFAULT_COURIER.phone}; }
   }
   const persist=()=>{try{localStorage.setItem(APP_KEY,JSON.stringify(state));}catch{toast('Yaddaşa yazmaq mümkün olmadı.');}};
   const findOrder=id=>state.orders.find(o=>o.id===id);
@@ -115,16 +113,16 @@
   function homePage(){
     const cards=CATEGORIES.filter(c=>(`${c.name} ${c.desc}`).toLocaleLowerCase('az').includes(ui.search.toLocaleLowerCase('az'))).map(c=>
       `<button class="service-card ${c.card}" data-service="${c.id}"><strong class="service-name">${c.name}</strong><span class="service-arrow">${icon('chevron-right','sm')}</span><img src="/assets/${c.image}" alt="" loading="lazy"/></button>`).join('');
-    return screen(`${hero('home-hero',`${header()}<div class="home-heading"><h1>Naftalanda<br/>sürətli<br/>çatdırılma!</h1><div class="scribble"></div><p>Obyekti seçin, sifarişi yazın, İlkin çatdırsın.</p></div>`)}
+    return screen(`${hero('home-hero',`${header()}<div class="home-heading"><h1>Naftalanda<br/>sürətli<br/>çatdırılma!</h1><div class="scribble"></div><p>Sifarişinizi yazın, İlkin çatdırsın.</p></div>`)}
       <section class="home-main"><div class="searchbar">${icon('search')}<input id="service-search" name="service-search" placeholder="Haradan sifariş etmək istəyirsiniz?" aria-label="Xidmət axtar" value="${escapeHtml(ui.search)}" /></div><div class="services">${cards||'<p class="muted small">Uyğun xidmət tapılmadı.</p>'}</div>
       <button class="big-cta" data-page="new"><span class="big-cta-icon">${icon('package','lg')}</span><strong>Yeni sifariş yarat</strong><span class="round-arrow">${icon('arrow-right')}</span></button>
       <button type="button" class="home-courier-call" data-action="call-courier">${icon('phone')}<span><strong>İlkinə zəng et</strong><small>Kuryerlə telefonla əlaqə</small></span>${icon('chevron-right','sm')}</button>
-      <div class="banner-info" style="margin-top:18px">${icon('shield')} <span>Naftalan üzrə çatdırılma • Ödəniş yalnız nağd</span></div><p class="demo-note">Demo versiya: sifariş məlumatları bu cihazda saxlanılır.</p></section>`);
+      <div class="banner-info" style="margin-top:18px">${icon('shield')} <span>Naftalan üzrə çatdırılma • WhatsApp ilə sifariş</span></div><p class="demo-note">Demo versiya: sifariş məlumatları bu cihazda saxlanılır.</p></section>`);
   }
 
   function formField(id,label,placeholder,ic,inputType='text',required=false){
     const value=escapeHtml(ui.draft[id]);
-    const input=id==='notes'||id==='details'?`<textarea id="${id}" name="${id}" rows="2" ${required?'required':''} placeholder="${placeholder}">${value}</textarea>`:
+    const input=id==='notes'||id==='details'?`<textarea id="${id}" name="${id}" rows="${id==='details'?5:2}" maxlength="${id==='details'?1200:700}" ${required?'required':''} placeholder="${placeholder}">${value}</textarea>`:
       `<input id="${id}" name="${id}" type="${inputType}" ${required?'required':''} ${id==='phone'?'inputmode="tel" autocomplete="tel"':''} value="${value}" placeholder="${placeholder}" />`;
     return `<div class="field"><span class="field-icon">${icon(ic)}</span><div class="field-control"><label for="${id}">${label}${required?' <span class="req">*</span>':''}</label>${input}</div></div>`;
   }
@@ -194,30 +192,18 @@
     toast('Ünvan və xəritə konumu sifarişə əlavə edildi.');
   }
   function newOrderPage(){
-    const examples={
-      restaurant:'Məsələn: 2 porsiya toyuq dönəri, 1 ayran. Lavaşda olsun.',
-      market:'Məsələn: 2 ədəd çörək, 1 L süd, 6 yumurta, 1 Coca-Cola.',
-      pharmacy:'Məsələn: məhsulun adı, dozası, qablaşdırma və miqdarı.',
-      parcel:'Məsələn: 1 kiçik bağlama, sənədlər və ya başqa ehtiyacınız.'
-    };
     return screen(`${hero('order-hero top-light',`<div class="sub-brand"><button data-page="home" class="top-back" aria-label="Geri">${icon('chevron-left')}</button>${brand()}<span style="width:35px"></span></div><div class="curve-edge"></div>`)}
-      <section class="page-main order-content"><div class="section-header"><div><h1>Yeni sifariş</h1><p class="manual-order-sub">Məkanı seçin, nə istədiyinizi özünüz yazın.</p></div></div>
-      <div class="order-cats">${CATEGORIES.map(c=>`<button type="button" class="order-cat ${c.id===ui.service?'active':''}" data-service="${c.id}">${icon(c.icon)}<span>${c.name}</span></button>`).join('')}</div>
+      <section class="page-main order-content"><div class="section-header"><div><h1>Yeni sifariş</h1><p class="manual-order-sub">Sifarişinizi yazın və əlaqə məlumatlarınızı əlavə edin.</p></div></div>
       <form id="new-order-form" class="order-form" novalidate>
-      ${placeSelector()}
-      ${formField('pickup','Götürülmə ünvanı','Obyektin yerləşdiyi ünvan (bilirsinizsə)','pin','text',false)}
-      ${locationAssist('pickup','Cari yerimdən götürülmə')}
-      ${formField('details','Nə sifariş etmək istəyirsiniz?',examples[ui.service],'note','text',true)}
-      ${formField('dropoff','Çatdırılma ünvanı','Küçə, bina, mənzil və ya ünvan təsviri','pin','text',true)}
-      ${locationAssist('dropoff','Konumumu əlavə et')}
+      <div class="simple-form-heading">${icon('note','sm')}<div><h2>Sifarişiniz</h2><p>Haradan və nə sifariş etmək istədiyinizi yazın.</p></div></div>
+      ${formField('details','Sifarişinizi yazın','Məsələn: Marketdən 2 çörək, 1 L süd, 6 yumurta alın.','note','text',true)}
+      <div class="simple-form-heading customer-info-heading">${icon('user','sm')}<div><h2>Müştəri məlumatları</h2><p>Adınız, əlaqə nömrəniz və ünvanınız.</p></div></div>
       ${formField('customerName','Adınız','Adınızı daxil edin','user','text',true)}
-      ${formField('phone','Əlaqə nömrəsi','+994 50 123 45 67','phone','tel',true)}
-      ${formField('notes','Əlavə qeyd','İstəyə görə məlumat (məsələn, qapı kodu)','note')}
-      ${ui.service==='pharmacy'?`<div class="banner-info medicine-note">${icon('alert')} Resept tələb olunan dərmanlar yalnız aptekin müvafiq yoxlamasından sonra verilə bilər.</div>`:''}
-      <div class="pay-method"><span class="wallet">${icon('wallet')}</span><div><strong>Ödəniş: Nağd</strong><p>Məhsulların qiyməti burada göstərilmir; alışdan əvvəl dəqiqləşdirilir.</p></div>${icon('check','sm')}</div>
-      <div class="summary"><div class="summary-line"><span>Çatdırılma haqqı (demo)</span><strong>${money(state.fee)}</strong></div></div>
-      <button class="primary-btn submit-order" type="submit">${icon('check')} WhatsApp ilə göndər ${icon('arrow-right')}</button>
-      <p class="demo-note">WhatsApp açılacaq. Sifarişin İlkinə çatması üçün açılan mesajda Göndər düyməsini basın. Demo sifarişləri fərqli telefonlar arasında sinxronlaşmır.</p>
+      ${formField('phone','Telefon nömrəsi','+994 50 123 45 67','phone','tel',true)}
+      ${formField('dropoff','Çatdırılma ünvanı','Küçə, bina, mənzil və ya orientir','pin','text',true)}
+      ${locationAssist('dropoff','Cari konumumu əlavə et')}
+      <button class="primary-btn submit-order" type="submit">${icon('check')} WhatsApp ilə sifariş göndər ${icon('arrow-right')}</button>
+      <p class="demo-note">WhatsApp-da mesajı Göndər düyməsi ilə təsdiqləyin. Bu demo sifariş tarixçəsini yalnız brauzerdə saxlayır.</p>
       </form></section>`,false);
   }
   function orderProductList(order){
@@ -225,8 +211,11 @@
     if(!list.length)return '';
     return `<div class="legacy-products"><strong>Əvvəlki sifarişin siyahısı</strong><p>${list.map(p=>`${Number(p.quantity)||1} × ${escapeHtml(p.brand||'')} ${escapeHtml(p.name||'')}`).join(' · ')}</p></div>`;
   }
-  function details(order){return `<div class="details-list"><span>${icon('pin','sm')} <b>Obyekt:</b> ${escapeHtml(order.venueName||'—')} · <b>Götürülmə:</b> ${escapeHtml(order.pickup||'Ünvan qeyd edilməyib')}</span><span>${icon('pin','sm')} <b>Çatdırılma:</b> ${escapeHtml(order.dropoff)}</span>${orderProductList(order)}${order.details?`<span>${icon('note','sm')} <b>Sifariş:</b> ${escapeHtml(order.details)}</span>`:''}${order.notes?`<span>${icon('note','sm')} ${escapeHtml(order.notes)}</span>`:''}</div>`;}
-  const orderSummary=order=>`<div class="order-card-top"><span class="order-type-icon">${icon(cat(order.service).icon)}</span><div><h3>${escapeHtml(order.venueName||cat(order.service).name)}</h3><p>${cat(order.service).name} · ${safeDate(order.createdAt)} · ${STATUS[order.status]}</p></div><span class="order-number">#${escapeHtml(order.id)}</span></div>`;
+  function details(order){
+    const oldVenue=order.venueName||order.pickup?`<span>${icon('pin','sm')} <b>Obyekt:</b> ${escapeHtml(order.venueName||'—')}${order.pickup?' · '+escapeHtml(order.pickup):''}</span>`:'';
+    return `<div class="details-list">${oldVenue}<span>${icon('pin','sm')} <b>Çatdırılma:</b> ${escapeHtml(order.dropoff)}</span>${orderProductList(order)}${order.details?`<span>${icon('note','sm')} <b>Sifariş:</b> ${escapeHtml(order.details)}</span>`:''}${order.notes?`<span>${icon('note','sm')} ${escapeHtml(order.notes)}</span>`:''}</div>`;
+  }
+  const orderSummary=order=>`<div class="order-card-top"><span class="order-type-icon">${icon('package')}</span><div><h3>Sifariş</h3><p>${safeDate(order.createdAt)} · ${STATUS[order.status]}</p></div><span class="order-number">#${escapeHtml(order.id)}</span></div>`;
   const statusChip=order=>`<span class="chip ${order.status==='delivered'?'status':''}">${order.status==='delivered'?icon('check','sm'):icon('clock','sm')}${STATUS[order.status]}</span>`;
   function ordersPage(){
     const orders=[...state.orders].reverse().filter(o=>ui.orderFilter==='all'||o.status===ui.orderFilter);
@@ -240,7 +229,7 @@
     const statuses=['accepted','preparing','onroad','delivered'];
     const current=order?(order.status==='new'?-1:statuses.indexOf(order.status)):-1;
     return screen(`${hero('track-hero top-light',`<div class="sub-brand"><button data-page="orders" class="top-back" aria-label="Geri">${icon('chevron-left')}</button>${brand()}<span style="width:35px"></span></div><div class="hero-title-bottom"><h1>Sifarişin izlənməsi</h1><p>Sifarişinizin çatdırılma mərhələlərini izləyin.</p></div>`)}
-      <section class="tracking-content">${order?`<div class="stepper">${statuses.map((s,i)=>`<div class="step ${i<current?'done':''} ${i===current?'active':''}"><span class="step-bubble">${icon(i<current?'check':s==='accepted'?'check':s==='preparing'?'utensils':s==='onroad'?'truck':'pin','sm')}</span><label>${STATUS[s]}</label></div>`).join('')}</div>${mapMarkup(order)}<div class="eta-card">${icon('clock','lg')}<div><span>Hazırkı vəziyyət</span><br/><strong>${STATUS[order.status]}</strong></div></div><div class="info-card"><div class="courier-person">${courierBadge()}<div><h3>${escapeHtml(state.courierName || DEFAULT_COURIER.name)}</h3><p>${['new'].includes(order.status)?'Sifariş kuryerin təsdiqini gözləyir':'Sifarişinizin icrası davam edir'}${state.courierPhone?` · ${escapeHtml(state.courierPhone)}`:''}</p></div><button type="button" class="call-square" data-action="call-courier" title="İlkinə zəng et" aria-label="İlkinə zəng et">${icon('phone')}</button></div></div><div class="info-card">${orderSummary(order)}${details(order)}<p class="small muted">Ödəniş: nağd · ${money(order.fee)} (sınaq tarifi)</p></div><div class="action-buttons">${button(icon('phone','sm')+' İlkinə zəng et','call-courier','primary-btn',`data-id="${escapeHtml(order.id)}"`)}${button(icon('message','sm')+' WhatsApp-a göndər','whatsapp-order','outline-btn',`data-id="${escapeHtml(order.id)}"`)}</div>`:
+      <section class="tracking-content">${order?`<div class="stepper">${statuses.map((s,i)=>`<div class="step ${i<current?'done':''} ${i===current?'active':''}"><span class="step-bubble">${icon(i<current?'check':s==='accepted'?'check':s==='preparing'?'utensils':s==='onroad'?'truck':'pin','sm')}</span><label>${STATUS[s]}</label></div>`).join('')}</div>${mapMarkup(order)}<div class="eta-card">${icon('clock','lg')}<div><span>Hazırkı vəziyyət</span><br/><strong>${STATUS[order.status]}</strong></div></div><div class="info-card"><div class="courier-person">${courierBadge()}<div><h3>${escapeHtml(state.courierName || DEFAULT_COURIER.name)}</h3><p>${['new'].includes(order.status)?'Sifariş kuryerin təsdiqini gözləyir':'Sifarişinizin icrası davam edir'}${state.courierPhone?` · ${escapeHtml(state.courierPhone)}`:''}</p></div><button type="button" class="call-square" data-action="call-courier" title="İlkinə zəng et" aria-label="İlkinə zəng et">${icon('phone')}</button></div></div><div class="info-card">${orderSummary(order)}${details(order)}</div><div class="action-buttons">${button(icon('phone','sm')+' İlkinə zəng et','call-courier','primary-btn',`data-id="${escapeHtml(order.id)}"`)}${button(icon('message','sm')+' WhatsApp-a göndər','whatsapp-order','outline-btn',`data-id="${escapeHtml(order.id)}"`)}</div>`:
       `<div class="empty">${icon('pin','lg')}<h3>İzlənəcək sifariş yoxdur</h3><p>Əvvəlcə yeni çatdırılma sifarişi yaradın.</p>${button('Yeni sifariş yarat','new','pill-link')}</div>`}</section>`,false);
   }
   const courierEligible=o=>o.status==='new';
@@ -251,7 +240,7 @@
     if(order.status==='accepted') controls=button('Hazırlanır','preparing','small-blue-btn',`data-id="${escapeHtml(order.id)}"`);
     if(order.status==='preparing') controls=button('Yola çıx','onroad','small-blue-btn',`data-id="${escapeHtml(order.id)}"`);
     if(order.status==='onroad') controls=button('Çatdırıldı '+icon('check','sm'),'delivered','small-blue-btn',`data-id="${escapeHtml(order.id)}"`);
-    return `<article class="order-card">${orderSummary(order)}<div class="addr-lines"><div class="addr-line customer-name-line">${icon('user','sm')} ${escapeHtml(order.customerName||'Müştəri')} · ${escapeHtml(order.phone)}</div><div class="addr-line">${icon('pin','sm')}<strong>${escapeHtml(order.venueName||cat(order.service).name)}</strong> · ${escapeHtml(order.pickup||'Ünvan yazılmayıb')}</div><div class="addr-line">${icon('pin','sm')}<strong>${escapeHtml(order.dropoff)}</strong></div>${Array.isArray(order.products)&&order.products.length?orderProductList(order):''}${order.details?`<div class="addr-line manual-order-detail">${icon('note','sm')}<strong>Sifariş:</strong> ${escapeHtml(order.details)}</div>`:''}</div><div class="order-card-foot"><span class="chip">${icon('wallet','sm')} ${money(order.fee)}</span>${controls}</div><div class="order-card-foot courier-card-actions" style="margin-top:10px">${button(icon('phone','sm')+' Müştəriyə zəng et','call-info','small-outline-btn',`data-id="${escapeHtml(order.id)}"`)}${button(icon('map','sm')+' Xəritədə aç','maps','small-outline-btn',`data-id="${escapeHtml(order.id)}"`)}</div>${order.notes?`<p class="courier-order-note">${icon('note','sm')} Qeyd: ${escapeHtml(order.notes)}</p>`:''}</article>`;
+    return `<article class="order-card">${orderSummary(order)}<div class="addr-lines"><div class="addr-line customer-name-line">${icon('user','sm')} ${escapeHtml(order.customerName||'Müştəri')} · ${escapeHtml(order.phone)}</div>${order.venueName||order.pickup?`<div class="addr-line">${icon('pin','sm')} ${escapeHtml(order.venueName||'Obyekt')}${order.pickup?' · '+escapeHtml(order.pickup):''}</div>`:''}<div class="addr-line">${icon('pin','sm')}<strong>${escapeHtml(order.dropoff)}</strong></div>${Array.isArray(order.products)&&order.products.length?orderProductList(order):''}${order.details?`<div class="addr-line manual-order-detail">${icon('note','sm')}<strong>Sifariş:</strong> ${escapeHtml(order.details)}</div>`:''}</div><div class="order-card-foot">${controls}</div><div class="order-card-foot courier-card-actions" style="margin-top:10px">${button(icon('phone','sm')+' Müştəriyə zəng et','call-info','small-outline-btn',`data-id="${escapeHtml(order.id)}"`)}${button(icon('map','sm')+' Xəritədə aç','maps','small-outline-btn',`data-id="${escapeHtml(order.id)}"`)}</div>${order.notes?`<p class="courier-order-note">${icon('note','sm')} Qeyd: ${escapeHtml(order.notes)}</p>`:''}</article>`;
   }
   function courierPage(){
     const daily=[...state.orders].filter(o=>isToday(o.createdAt));
@@ -263,7 +252,7 @@
     const relevant=segments[ui.courierSegment]||newOrders;
     return screen(`${hero('courier-hero top-light',`<div class="sub-brand">${brand()}<button data-page="settings" class="notification-btn" aria-label="Kuryer ayarları">${icon('settings')}</button></div><div class="courier-headline"><h1>Salam, İlkin!</h1><p>Gündəlik sifarişlərinizi buradan idarə edin.</p><div class="status-toggle"><button data-action="online" class="${state.online?'active':''}"><i class="dot"></i>Aktiv</button><button data-action="offline" class="${!state.online?'active':''}">Offline</button></div></div>`)}
       <section class="courier-main"><div class="courier-day-heading"><div><span>BUGÜN</span><h2>${dateHeading()}</h2></div>${button(icon('refresh','sm')+' Yenilə','refresh-courier','pill-link')}</div>
-      <div class="metrics"><div class="metric">${icon('list')}<p>Gələn<br/>sifarişlər</p><strong>${daily.length}</strong></div><div class="metric">${icon('coins')}<p>Günlük<br/>gəlir</p><strong>${money(deliveredToday.reduce((s,o)=>s+Number(o.fee||0),0))}</strong></div><div class="metric">${icon('truck')}<p>Tamamlanan<br/>çatdırılma</p><strong>${deliveredToday.length}</strong></div></div>
+      <div class="metrics"><div class="metric">${icon('list')}<p>Gələn<br/>sifarişlər</p><strong>${daily.length}</strong></div><div class="metric">${icon('clock')}<p>İcrada olan<br/>sifarişlər</p><strong>${active.length}</strong></div><div class="metric">${icon('truck')}<p>Tamamlanan<br/>çatdırılma</p><strong>${deliveredToday.length}</strong></div></div>
       <div class="courier-mini-stats"><span>${icon('clock','sm')} Gözləyən: <b>${newOrders.length}</b></span><span>${icon('truck','sm')} İcrada: <b>${active.length}</b></span><span>${icon('close','sm')} Ləğv: <b>${rejectedToday.length}</b></span></div>
       ${!state.online?`<div class="banner-info" style="margin-top:15px">${icon('alert')} Offline rejim aktivdir. Yeni sifariş qəbulu dayandırılıb.</div>`:''}
       <div class="segment courier-segments"><button data-segment="new" class="${ui.courierSegment==='new'?'active':''}">Yeni (${newOrders.length})</button><button data-segment="active" class="${ui.courierSegment==='active'?'active':''}">İcrada (${active.length})</button><button data-segment="done" class="${ui.courierSegment==='done'?'active':''}">Bitən (${deliveredToday.length})</button></div>
@@ -288,7 +277,7 @@
       <p class="footer-mark">Naftalan Kuryer · Müştəri paneli</p></section>`);
   }
   function settingsPage(){
-    return screen(`<section class="simple-page"><div class="simple-top"><h1>Kuryer ayarları</h1><button data-page="courier" class="top-back" style="background:#e5f1ff" aria-label="Geri">${icon('chevron-left')}</button></div><div class="panel-box"><h3>Demo çatdırılma haqqı</h3><p>Bu qiymət yalnız yeni yaradılan sifarişlərə tətbiq edilir. İstehsal mühitində məsafə və qaydalar üzrə real tarif sistemi olmalıdır.</p><form id="fee-form" class="stack"><label for="fee" class="mini-label">Məbləğ (AZN)</label><input id="fee" name="fee" class="field-plain" type="number" min="0" max="999" step="0.1" required value="${state.fee}"/><button class="primary-btn" type="submit">${icon('check','sm')} Tarifi yadda saxla</button></form></div><div class="panel-box"><h3>${icon('truck','sm')} Kuryer məlumatı</h3><p>Hazırda sistemdə tək kuryer var: <strong>İlkin</strong>. Sifarişlər WhatsApp vasitəsilə bu nömrəyə yönləndirilir.</p><form id="courier-form" class="stack"><label for="courier-name" class="mini-label">Kuryer adı</label><input id="courier-name" class="field-plain" value="İlkin" readonly /><label for="courier-phone" class="mini-label">Kuryer nömrəsi</label><input id="courier-phone" name="courier-phone" class="field-plain" type="tel" inputmode="tel" placeholder="+994 50 123 45 67" value="${escapeHtml(DEFAULT_COURIER.phone)}" readonly/><p>Bu nömrə proqramda sabitdir.</p></form></div></section>`,false);
+    return screen(`<section class="simple-page"><div class="simple-top"><h1>Kuryer ayarları</h1><button data-page="courier" class="top-back" style="background:#e5f1ff" aria-label="Geri">${icon('chevron-left')}</button></div><div class="panel-box"><h3>${icon('truck','sm')} Kuryer məlumatı</h3><p>Hazırda sistemdə tək kuryer var: <strong>İlkin</strong>. Sifarişlər WhatsApp vasitəsilə bu nömrəyə yönləndirilir.</p><form id="courier-form" class="stack"><label for="courier-name" class="mini-label">Kuryer adı</label><input id="courier-name" class="field-plain" value="İlkin" readonly /><label for="courier-phone" class="mini-label">Kuryer nömrəsi</label><input id="courier-phone" name="courier-phone" class="field-plain" type="tel" inputmode="tel" placeholder="+994 50 123 45 67" value="${escapeHtml(DEFAULT_COURIER.phone)}" readonly/><p>Bu nömrə proqramda sabitdir.</p></form></div></section>`,false);
   }
   const render=()=>{
     if(ui.page==='home') document.getElementById('app').innerHTML=homePage();
@@ -320,30 +309,24 @@
     o.status=newStatus;o.updatedAt=new Date().toISOString();persist();render();toast(`#${o.id}: ${STATUS[newStatus]}`);
   }
   function buildWhatsAppOrderUrl(order){
-    const pickupLocation=order.pickupCoords?('https://www.google.com/maps?q='+order.pickupCoords.lat+','+order.pickupCoords.lng):'';
     const deliveryLocation=order.dropoffCoords?('https://www.google.com/maps?q='+order.dropoffCoords.lat+','+order.dropoffCoords.lng):'';
     const lines=[
       '🛵 NAFTALAN KURYER — YENİ SİFARİŞ',
       'Sifariş №: '+order.id,
-      'Xidmət: '+cat(order.service).name,
-      'Obyekt: '+(order.venueName||'Qeyd edilməyib'),
-      'Götürülmə ünvanı: '+(order.pickup||'Qeyd edilməyib'),
-      pickupLocation?'Götürülmə xəritəsi: '+pickupLocation:'',
-      'SİFARİŞ MƏTNİ:',
+      '📝 SİFARİŞ:',
       order.details||'—',
+      '👤 MÜŞTƏRİ MƏLUMATLARI',
+      'Ad: '+order.customerName,
+      'Telefon: '+order.phone,
       'Çatdırılma ünvanı: '+order.dropoff,
-      deliveryLocation?'Çatdırılma konumu: '+deliveryLocation:'',
-      'Müştəri: '+order.customerName,
-      'Əlaqə: '+order.phone,
-      order.notes?'Əlavə qeyd: '+order.notes:'',
-      'Ödəniş: Nağd',
-      'Çatdırılma haqqı (demo): '+money(order.fee)
+      deliveryLocation?'📍 Xəritə: '+deliveryLocation:''
     ];
     return 'https://wa.me/994509904037?text='+encodeURIComponent(lines.filter(Boolean).join('\n'));
   }
   function buildMapsUrl(order){
-    const pickup=order.pickupCoords?`${order.pickupCoords.lat},${order.pickupCoords.lng}`:`${order.pickup}, Naftalan, Azərbaycan`;
     const drop=order.dropoffCoords?`${order.dropoffCoords.lat},${order.dropoffCoords.lng}`:`${order.dropoff}, Naftalan, Azərbaycan`;
+    if(!order.pickup && !order.pickupCoords)return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(drop);
+    const pickup=order.pickupCoords?`${order.pickupCoords.lat},${order.pickupCoords.lng}`:`${order.pickup}, Naftalan, Azərbaycan`;
     return 'https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(pickup)+'&destination='+encodeURIComponent(drop)+'&travelmode=driving';
   }
   function saveCurrentLocation(field){
@@ -452,14 +435,13 @@ Zəng etmək istəyirsiniz?`);
   document.addEventListener('submit',e=>{
     if(e.target.id==='new-order-form'){
       e.preventDefault();
-      const {pickup,dropoff,phone,details,notes,venueName,venueId,customerName}=ui.draft;
-      if(!venueName.trim()){toast('Obyektin adını daxil edin.');document.getElementById('venueName')?.focus();return;}
+      const {dropoff,phone,details,customerName}=ui.draft;
       if(!details.trim()){toast('Nə sifariş etmək istədiyinizi yazın.');document.getElementById('details')?.focus();return;}
       if(!dropoff.trim()){toast('Çatdırılma ünvanını yazın və ya xəritədən seçin.');document.getElementById('dropoff')?.focus();return;}
       if(!customerName.trim()){toast('Adınızı daxil edin.');document.getElementById('customerName')?.focus();return;}
       const cleanPhone=phone.replace(/\D/g,'');
       if(cleanPhone.length<9||cleanPhone.length>13){toast('Düzgün əlaqə nömrəsi daxil edin.');document.getElementById('phone')?.focus();return;}
-      const order={id:String(Date.now()).slice(-8),service:ui.service,venueId,venueName:venueName.trim().slice(0,120),customerName:customerName.trim().slice(0,80),pickup:pickup.trim().slice(0,200),dropoff:dropoff.trim().slice(0,200),pickupCoords:ui.draft.pickupCoords||null,dropoffCoords:ui.draft.dropoffCoords||null,details:details.trim().slice(0,1200),notes:notes.trim().slice(0,700),phone:phone.trim().slice(0,30),fee:state.fee,status:'new',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+      const order={id:String(Date.now()).slice(-8),service:ui.service,customerName:customerName.trim().slice(0,80),dropoff:dropoff.trim().slice(0,200),dropoffCoords:ui.draft.dropoffCoords||null,details:details.trim().slice(0,1200),phone:phone.trim().slice(0,30),status:'new',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
       state.orders.push(order);state.phone=phone.trim();state.name=customerName.trim();persist();
       ui.draft={customerName:state.name,venueId:'manual',venueName:'',pickup:'',dropoff:'',pickupCoords:null,dropoffCoords:null,phone:state.phone,details:'',notes:''};
       ui.selectedOrder=order.id;go('track',order.id);notifyNewOrder(order);
@@ -467,10 +449,6 @@ Zəng etmək istəyirsiniz?`);
     }
     if(e.target.id==='profile-form'){
       e.preventDefault();state.name=document.getElementById('profile-name').value.trim().slice(0,50);state.phone=document.getElementById('profile-phone').value.trim().slice(0,30);ui.draft.phone=state.phone;ui.draft.customerName=state.name;persist();toast('Profil yadda saxlanıldı.');return;
-    }
-    if(e.target.id==='fee-form'&&COURIER_PANEL){
-      e.preventDefault();const value=Number(document.getElementById('fee').value);if(!Number.isFinite(value)||value<0||value>999){toast('Düzgün məbləğ yazın.');return;}
-      state.fee=Math.round(value*100)/100;persist();go('settings');toast('Sınaq tarifi yeniləndi.');return;
     }
     if(e.target.id==='courier-form'&&COURIER_PANEL){
       e.preventDefault();toast('İlkinin nömrəsi proqramda sabitdir.');return;
